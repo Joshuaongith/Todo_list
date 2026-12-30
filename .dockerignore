@@ -1,0 +1,12 @@
+.env
+.venv
+.git
+.gitignore
+.idea
+**/__pycache__
+**/*.pyc
+.pytest_cache
+instance
+**/*.db
+tests
+pytest.ini

@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+{% block title %}{{ task.title }} — Task Manager{% endblock %}
+
+{% block content %}
+<div class="topbar">
+  <div>
+    <h1 class="page-title">{{ task.title }}</h1>
+    <p class="page-subtitle">
+      UUID: <code>{{ task.id }}</code> &middot;
+      <span class="state-pill {{ task.state_css_class }}">{{ task.state }}</span>
+    </p>
+  </div>
+  <div class="toolbar-actions">
+    <a href="{{ url_for('dashboard') }}" class="btn">&larr; Back to Dashboard</a>
+    <form action="{{ url_for('send_reminder_now', task_id=task.id) }}" method="POST" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn">Send Reminder Now</button>
+    </form>
+    <a href="{{ url_for('delete_task', task_id=task.id) }}" class="btn btn-danger">Delete Task</a>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <!-- Left Column: Full Task Editor -->
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Task Details</h2>
+      <span class="tag">{{ task.repeat_label }}</span>
+    </div>
+
+    <form action="{{ url_for('update_task', task_id=task.id) }}" method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label for="edit_title">Title</label>
+        <input id="edit_title" name="title" type="text" class="form-control" maxlength="160" value="{{ task.title }}" required>
+      </div>
+
+      <div class="form-group">
+        <label for="edit_description">Description</label>
+        <textarea id="edit_description" name="description" rows="4" class="form-control">{{ task.description }}</textarea>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="edit_group_id">Group</label>
+          <select id="edit_group_id" name="group_id" class="form-control">
+            <option value="">Ungrouped</option>
+            {% for grp in groups %}
+            <option value="{{ grp.id }}" {% if task.group_id == grp.id %}selected{% endif %}>{{ grp.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="edit_state">State</label>
+          <select id="edit_state" name="state" class="form-control">
+            {% for s in TASK_STATES %}
+            <option value="{{ s }}" {% if task.state == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="edit_due_at">Due Date &amp; Time</label>
+          <input id="edit_due_at" name="due_at" type="datetime-local" class="form-control"
+                 value="{{ task.due_at.strftime('%Y-%m-%dT%H:%M') if task.due_at else '' }}">
+        </div>
+
+        <div class="form-group">
+          <label for="edit_reminder_at">Reminder Date &amp; Time</label>
+          <input id="edit_reminder_at" name="reminder_at" type="datetime-local" class="form-control"
+                 value="{{ task.reminder_at.strftime('%Y-%m-%dT%H:%M') if task.reminder_at else '' }}">
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="edit_repeat_type">Repeat Type</label>
+          <select id="edit_repeat_type" name="repeat_type" class="form-control">
+            {% for rep in REPEAT_TYPES %}
+            <option value="{{ rep }}" {% if task.repeat_type == rep %}selected{% endif %}>{{ rep|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="editReminderSelect">Reminder Target Email</label>
+          {% set current_rem = task.reminder_email or current_user.email %}
+          <select id="editReminderSelect" class="form-control">
+            {% for addr in reminder_emails %}
+            <option value="{{ addr }}" {% if current_rem == addr %}selected{% endif %}>{{ addr }}</option>
+            {% endfor %}
+            <option value="__custom__" {% if current_rem not in reminder_emails %}selected{% endif %}>Enter custom email...</option>
+          </select>
+          <input id="edit_reminder_email" name="reminder_email" type="email" value="{{ current_rem }}"
+                 class="form-control {% if current_rem in reminder_emails %}hidden{% endif %}" style="margin-top: 6px;">
+        </div>
+      </div>
+
+      <div id="editCustomRepeat" class="form-grid {% if task.repeat_type != 'custom' %}hidden{% endif %}">
+        <div class="form-group">
+          <label for="edit_repeat_interval">Repeat Every</label>
+          <input id="edit_repeat_interval" name="repeat_interval" type="number" min="1" value="{{ task.repeat_interval }}" class="form-control">
+        </div>
+        <div class="form-group">
+          <label for="edit_repeat_unit">Unit</label>
+          <select id="edit_repeat_unit" name="repeat_unit" class="form-control">
+            {% for unit in CUSTOM_REPEAT_UNITS %}
+            <option value="{{ unit }}" {% if task.repeat_unit == unit %}selected{% endif %}>{{ unit|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary">Save Changes</button>
+    </form>
+  </section>
+
+  <!-- Right Column: Subtasks & Linked Tasks -->
+  <div>
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Subtasks ({{ task.completed_subtasks_count }}/{{ task.total_subtasks_count }})</h2>
+      </div>
+
+      {% for sub in task.subtasks %}
+      <div class="checklist-item {% if sub.is_completed %}done{% endif %}">
+        <form action="{{ url_for('toggle_subtask', subtask_id=sub.id) }}" method="POST" style="display: flex; align-items: center; gap: 8px; flex: 1;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm">{% if sub.is_completed %}&#10003;{% else %}&bigcirc;{% endif %}</button>
+          <span>{{ sub.title }}</span>
+        </form>
+        <form action="{{ url_for('delete_subtask', subtask_id=sub.id) }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm" title="Remove subtask">&times;</button>
+        </form>
+      </div>
+      {% else %}
+      <p style="color: var(--text-muted); font-size: 0.88rem;">No subtasks yet.</p>
+      {% endfor %}
+
+      <form action="{{ url_for('add_subtask', task_id=task.id) }}" method="POST" style="display: flex; gap: 8px; margin-top: 12px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input name="title" type="text" class="form-control" placeholder="Add a subtask..." maxlength="160" required>
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Linked Tasks ({{ task.all_links|length }})</h2>
+      </div>
+
+      {% for item in task.all_links %}
+      <div class="checklist-item">
+        <div>
+          <span class="tag">{{ item.link_type|replace('_', ' ')|capitalize }}</span>
+          <a href="{{ url_for('task_detail', task_id=item.other_task.id) }}">
+            <strong>{{ item.other_task.title }}</strong>
+          </a>
+          <span class="state-pill {{ item.other_task.state_css_class }}" style="min-width: auto; padding: 2px 7px; font-size: 0.72rem;">
+            {{ item.other_task.state }}
+          </span>
+        </div>
+        <form action="{{ url_for('delete_task_link', link_id=item.id) }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="task_id" value="{{ task.id }}">
+          <button type="submit" class="btn btn-sm" title="Unlink">&times;</button>
+        </form>
+      </div>
+      {% else %}
+      <p style="color: var(--text-muted); font-size: 0.88rem;">No linked tasks yet.</p>
+      {% endfor %}
+
+      <form action="{{ url_for('add_task_link', task_id=task.id) }}" method="POST" style="margin-top: 12px;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="link_mode">Link Action</label>
+            <select id="link_mode" name="link_mode" class="form-control">
+              <option value="existing">Link Existing Task</option>
+              <option value="new">Create &amp; Link New Task</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="link_type_select">Relationship</label>
+            <select id="link_type_select" name="link_type" class="form-control">
+              {% for lt in LINK_TYPES %}
+              <option value="{{ lt }}">{{ lt|replace('_', ' ')|capitalize }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div id="existingLinkBox" class="form-group">
+          <label for="target_task_id">Target Task</label>
+          <select id="target_task_id" name="target_task_id" class="form-control">
+            <option value="">Select a task...</option>
+            {% for other in other_tasks %}
+            <option value="{{ other.id }}">{{ other.title }} ({{ other.state }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div id="newLinkBox" class="form-group hidden">
+          <label for="new_task_title">New Linked Task Title</label>
+          <input id="new_task_title" name="new_task_title" type="text" class="form-control" maxlength="160" placeholder="Enter new task title...">
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-sm">Link Task</button>
+      </form>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  var rep = document.getElementById("edit_repeat_type");
+  var customBox = document.getElementById("editCustomRepeat");
+  if (rep && customBox) {
+    rep.addEventListener("change", function () {
+      customBox.classList.toggle("hidden", rep.value !== "custom");
+    });
+  }
+
+  var remSel = document.getElementById("editReminderSelect");
+  var remInput = document.getElementById("edit_reminder_email");
+  if (remSel && remInput) {
+    remSel.addEventListener("change", function () {
+      if (remSel.value === "__custom__") {
+        remInput.classList.remove("hidden");
+        remInput.value = "";
+        remInput.focus();
+      } else {
+        remInput.classList.add("hidden");
+        remInput.value = remSel.value;
+      }
+    });
+  }
+
+  var linkMode = document.getElementById("link_mode");
+  var existingBox = document.getElementById("existingLinkBox");
+  var newBox = document.getElementById("newLinkBox");
+  if (linkMode && existingBox && newBox) {
+    linkMode.addEventListener("change", function () {
+      var isNew = linkMode.value === "new";
+      existingBox.classList.toggle("hidden", isNew);
+      newBox.classList.toggle("hidden", !isNew);
+    });
+  }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Task Manager{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='images/logo.png') }}">
+  <script>
+document.cookie = "tz=" + Intl.DateTimeFormat().resolvedOptions().timeZone +
+  "; path=/; max-age=31536000; SameSite=Lax";
+</script>
+</head>
+<body>
+{% if current_user.is_authenticated and not hide_sidebar %}
+<div class="app-shell">
+  <aside id="sidebar" class="sidebar" aria-label="Primary Sidebar">
+    <div class="sidebar-header">
+      <a href="{{ url_for('dashboard') }}" id="brandLink" class="brand" title="Task Manager">
+        <span class="brand-mark">TM</span>
+        <span class="brand-text">Task Manager</span>
+      </a>
+      <button type="button" id="sidebarToggle" class="sidebar-toggle-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
+        &#9664;
+      </button>
+    </div>
+
+    <div class="sidebar-scroll">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Workspace</div>
+        <a href="{{ url_for('dashboard') }}" class="nav-item {% if request.endpoint == 'dashboard' and (view_mode is not defined or view_mode == 'month') %}active{% endif %}">
+          <span class="nav-icon">&#9783;</span>
+          <span class="nav-label">Dashboard</span>
+        </a>
+        {% if current_user.is_admin %}
+        <a href="{{ url_for('admin.dashboard') }}" class="nav-item {% if request.blueprint == 'admin' %}active{% endif %}">
+          <span class="nav-icon">&#9881;</span>
+          <span class="nav-label">Admin Portal</span>
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">
+          <span>Groups</span>
+        </div>
+        <a href="{{ url_for('dashboard', view=view_mode|default('month'), group='all', state=state_filter|default('all')) }}"
+           class="nav-item {% if group_filter is defined and group_filter == 'all' %}active{% endif %}">
+          <span class="nav-icon">&#9673;</span>
+          <span class="nav-label">All Groups</span>
+        </a>
+        {% for grp in sidebar_groups %}
+        <a href="{{ url_for('dashboard', view=view_mode|default('month'), group=grp.id, state=state_filter|default('all')) }}"
+           class="nav-item {% if group_filter is defined and group_filter == grp.id|string %}active{% endif %}">
+          <span class="nav-icon"><span class="color-dot" style="background-color: {{ grp.color }};"></span></span>
+          <span class="nav-label">{{ grp.name }}</span>
+          <span class="nav-count">{{ grp.tasks|length }}</span>
+        </a>
+        {% endfor %}
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Task States</div>
+        <a href="{{ url_for('dashboard', view=view_mode|default('month'), group=group_filter|default('all'), state='all') }}"
+           class="nav-item {% if state_filter is defined and state_filter == 'all' %}active{% endif %}">
+          <span class="nav-icon">&#9675;</span>
+          <span class="nav-label">All States</span>
+        </a>
+        {% for state_name in TASK_STATES %}
+        <a href="{{ url_for('dashboard', view=view_mode|default('month'), group=group_filter|default('all'), state=state_name) }}"
+           class="nav-item {% if state_filter is defined and state_filter == state_name %}active{% endif %}">
+          <span class="nav-icon"><span class="color-dot {{ STATE_CSS_CLASSES[state_name] }}"></span></span>
+          <span class="nav-label">{{ state_name }}</span>
+          <span class="nav-count">{{ sidebar_state_counts.get(state_name, 0) }}</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-user-meta" title="{{ current_user.email }}">
+        <strong>{{ current_user.username }}</strong><br>
+        <span>{{ current_user.email }}</span>
+      </div>
+      <div class="sidebar-footer-actions">
+        {% if not current_user.is_admin %}
+        <a href="{{ url_for('delete_account') }}" class="btn btn-ghost btn-sm" title="Delete Account">
+          <span class="nav-icon">&#9888;</span>
+          <span class="nav-label">Delete Account</span>
+        </a>
+        {% endif %}
+        <form action="{{ url_for('logout') }}" method="POST">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm" style="width: 100%;" title="Log Out">
+            <span class="nav-icon">&#10162;</span>
+            <span class="nav-label">Log Out</span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <div class="flash-stack">
+        {% for category, message in messages %}
+        <div class="flash flash-{{ category }}">
+          <span>{{ message }}</span>
+          <button type="button" class="flash-close" aria-label="Dismiss">&times;</button>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+</div>
+
+<script>
+(function () {
+  var sidebar = document.getElementById("sidebar");
+  var toggleBtn = document.getElementById("sidebarToggle");
+  var brandLink = document.getElementById("brandLink");
+  var isMobile = function () { return window.innerWidth <= 768; };
+
+  function syncCollapsedState() {
+    if (!sidebar) return;
+    var isCollapsed = !isMobile() && sidebar.classList.contains("collapsed");
+    if (brandLink) {
+      brandLink.setAttribute("title", isCollapsed ? "Expand sidebar" : "Task Manager");
+      brandLink.setAttribute("aria-label", isCollapsed ? "Expand sidebar" : "Task Manager");
+    }
+    if (toggleBtn) {
+      toggleBtn.setAttribute("title", isCollapsed ? "Expand sidebar" : "Collapse sidebar");
+      toggleBtn.setAttribute("aria-label", isCollapsed ? "Expand sidebar" : "Collapse sidebar");
+    }
+  }
+
+  function setCollapsed(collapsed) {
+    if (!sidebar) return;
+    sidebar.classList.toggle("collapsed", collapsed);
+    try {
+      localStorage.setItem("tm_sidebar_collapsed", collapsed ? "1" : "0");
+    } catch (e) {}
+    syncCollapsedState();
+  }
+
+  if (sidebar) {
+    try {
+      if (!isMobile() && localStorage.getItem("tm_sidebar_collapsed") === "1") {
+        sidebar.classList.add("collapsed");
+      }
+    } catch (e) {}
+    syncCollapsedState();
+  }
+
+  if (toggleBtn && sidebar) {
+    toggleBtn.addEventListener("click", function () {
+      if (isMobile()) {
+        sidebar.classList.toggle("mobile-open");
+      } else {
+        setCollapsed(!sidebar.classList.contains("collapsed"));
+      }
+    });
+  }
+
+  if (brandLink && sidebar) {
+    brandLink.addEventListener("click", function (ev) {
+      if (!isMobile() && sidebar.classList.contains("collapsed")) {
+        ev.preventDefault();
+        setCollapsed(false);
+      }
+    });
+  }
+
+  document.querySelectorAll(".flash-close").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var banner = btn.closest(".flash");
+      if (!banner) return;
+      banner.classList.add("fading");
+      setTimeout(function () { banner.remove(); }, 240);
+    });
+  });
+})();
+</script>
+{% else %}
+  {% block auth_content %}{% endblock %}
+{% endif %}
+</body>
+</html>

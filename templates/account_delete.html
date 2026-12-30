@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Delete My Account — Task Manager{% endblock %}
+
+{% block content %}
+<div class="danger-box">
+  <h1>Delete My Account</h1>
+  {% if current_user.is_admin %}
+  <p>
+    The administrator account cannot be deleted from here.
+  </p>
+  <a href="{{ url_for('dashboard') }}" class="btn">Back to Dashboard</a>
+  {% else %}
+  <p>
+    Deleting your account (<strong>{{ current_user.email }}</strong>) will permanently remove your
+    profile, all <strong>{{ current_user.tasks|length }}</strong> task(s), subtasks, task links, and custom groups.
+  </p>
+  <form action="{{ url_for('delete_account') }}" method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group">
+      <label for="password">Enter Your Password to Confirm</label>
+      <input id="password" name="password" type="password" class="form-control" required>
+    </div>
+    <div style="display: flex; gap: 10px; justify-content: flex-end;">
+      <a href="{{ url_for('dashboard') }}" class="btn">Cancel</a>
+      <button type="submit" class="btn btn-danger">Permanently Delete My Account</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

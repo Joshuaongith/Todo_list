@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set hide_sidebar = true %}
+{% block title %}Task Manager — Organise Your Day, Week, Month &amp; Year{% endblock %}
+
+{% block auth_content %}
+<div class="landing-hero">
+  <div class="landing-overlay">
+    <div class="landing-card">
+      <div class="landing-brand">
+        <span class="brand-mark">TM</span>
+        <span>Task Manager</span>
+      </div>
+      <h1>Plan Clearly. Track Progress. Never Miss a Deadline.</h1>
+      <p class="landing-lead">
+        Organise tasks across Home, Work, Family, and custom groups with Monday.com-style status tracking,
+        subtasks, linked tasks, recurring schedules, Day/Week/Month/Year calendar views, and email reminders.
+      </p>
+      <div class="landing-actions">
+        <a href="{{ url_for('login') }}" class="btn btn-primary btn-lg">Login</a>
+        <a href="{{ url_for('register') }}" class="btn btn-lg landing-secondary-btn">Create Account</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

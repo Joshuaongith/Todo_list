@@ -1,0 +1,492 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Task Manager{% endblock %}
+
+{% block content %}
+{% set anchor_iso = calendar_data.anchor_date.strftime('%Y-%m-%d') if calendar_data.anchor_date is defined else '' %}
+<div class="topbar">
+  <div>
+    <h1 class="page-title">Task Dashboard</h1>
+    <p class="page-subtitle">Manage groups, recurring schedules, Monday.com states, and calendar views.</p>
+  </div>
+  <div class="toolbar-actions">
+    <form action="{{ url_for('dashboard') }}" method="GET" class="search-bar">
+      <input type="hidden" name="view" value="{{ view_mode }}">
+      <input type="hidden" name="date" value="{{ anchor_iso }}">
+      <input type="hidden" name="group" value="{{ group_filter }}">
+      <input type="hidden" name="state" value="{{ state_filter }}">
+      <input type="text" name="q" value="{{ search_query }}" placeholder="Search tasks..." class="form-control" style="width: 190px;">
+      <button type="submit" class="btn">Search</button>
+    </form>
+    <button type="button" class="btn" id="openGroupModalBtn">+ New Group</button>
+    <button type="button" class="btn btn-primary" id="openTaskModalBtn">+ Add Task</button>
+  </div>
+</div>
+
+<!-- KPI Summary -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Tasks</div>
+    <div class="kpi-value">{{ stats.total }}</div>
+  </div>
+  <div class="kpi-card kpi-not-started">
+    <div class="kpi-label">Not Started</div>
+    <div class="kpi-value">{{ stats.not_started }}</div>
+  </div>
+  <div class="kpi-card kpi-ongoing">
+    <div class="kpi-label">Ongoing</div>
+    <div class="kpi-value">{{ stats.ongoing }}</div>
+  </div>
+  <div class="kpi-card kpi-stuck">
+    <div class="kpi-label">Stuck</div>
+    <div class="kpi-value">{{ stats.stuck }}</div>
+  </div>
+  <div class="kpi-card kpi-complete">
+    <div class="kpi-label">Complete</div>
+    <div class="kpi-value">{{ stats.complete }}</div>
+  </div>
+</div>
+
+<!-- Calendar Panel -->
+<section class="panel">
+  <div class="panel-header">
+    <div class="view-tabs" role="tablist" aria-label="Calendar Views">
+      {% for mode_opt in ('day', 'week', 'month', 'year') %}
+      <a href="{{ url_for('dashboard', view=mode_opt, date=anchor_iso, group=group_filter, state=state_filter, q=search_query) }}"
+         class="view-tab {% if calendar_data.mode == mode_opt %}active{% endif %}">
+        {{ mode_opt|capitalize }}
+      </a>
+      {% endfor %}
+    </div>
+
+    <div class="cal-nav">
+      <span class="cal-current-title">
+        {% if calendar_data.mode == 'day' %}
+          {{ calendar_data.anchor_date.strftime('%A, %B %d, %Y') }}
+        {% elif calendar_data.mode == 'week' %}
+          {{ calendar_data.start_date.strftime('%b %d') }} – {{ calendar_data.end_date.strftime('%b %d, %Y') }}
+        {% elif calendar_data.mode == 'year' %}
+          {{ calendar_data.year }}
+        {% else %}
+          {{ calendar_data.month_name }} {{ calendar_data.year }}
+        {% endif %}
+      </span>
+    </div>
+  </div>
+
+  {% if calendar_data.mode == 'day' %}
+  <div class="calendar-day-list">
+    {% for task in calendar_data.tasks %}
+    <div class="day-hour-row">
+      <div class="day-hour-label">{{ task.due_at.strftime('%H:%M') if task.due_at else 'All day' }}</div>
+      <div class="day-hour-items">
+        <a href="{{ url_for('task_detail', task_id=task.id) }}"
+           class="cal-task-chip {{ task.state_css_class }}"
+           title="{{ task.title }} ({{ task.state }})">
+          {{ task.title }}
+        </a>
+      </div>
+    </div>
+    {% else %}
+    <p style="font-size: 0.85rem; color: var(--text-muted);">No tasks scheduled on this day.</p>
+    {% endfor %}
+  </div>
+
+  {% elif calendar_data.mode == 'week' %}
+  <div class="calendar-week-grid">
+    {% for day in calendar_data.days %}
+    {% set day_iso = day.date.strftime('%Y-%m-%d') %}
+    <div class="week-col {% if day.is_today %}today{% endif %}">
+      <div class="week-col-header">
+        <a href="{{ url_for('dashboard', view='day', date=day_iso, group=group_filter, state=state_filter, q=search_query) }}">
+          {{ day.date.strftime('%a %d') }}
+        </a>
+      </div>
+      {% for task in day.tasks %}
+      <a href="{{ url_for('task_detail', task_id=task.id) }}"
+         class="cal-task-chip {{ task.state_css_class }}"
+         style="margin-bottom: 5px;"
+         title="{{ task.title }}">
+        {{ task.due_at.strftime('%H:%M') if task.due_at else '' }} {{ task.title }}
+      </a>
+      {% else %}
+      <span style="font-size: 0.78rem; color: var(--text-muted);">No tasks</span>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+  {% elif calendar_data.mode == 'year' %}
+  <div class="calendar-year-grid">
+    {% for month in calendar_data.months %}
+    <div class="mini-month">
+      <a href="{{ url_for('dashboard', view='month', date='%04d-%02d-01'|format(calendar_data.year, month.month), group=group_filter, state=state_filter, q=search_query) }}"
+         class="mini-month-title">{{ month.name }} ({{ month.task_count }})</a>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <!-- Month View -->
+  <div class="calendar-month-scroll">
+    <div class="calendar-month-grid">
+      {% for wd in ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun') %}
+      <div class="cal-weekday-head">{{ wd }}</div>
+      {% endfor %}
+      {% for week in calendar_data.weeks %}
+        {% for day in week %}
+        {% set day_iso = day.date.strftime('%Y-%m-%d') %}
+        <div class="cal-day-cell {% if not day.in_month %}outside{% endif %} {% if day.is_today %}today{% endif %}">
+          <div class="cal-day-num">
+            <a href="{{ url_for('dashboard', view='day', date=day_iso, group=group_filter, state=state_filter, q=search_query) }}">
+              {{ day.date.day }}
+            </a>
+          </div>
+          {% for task in day.tasks[:3] %}
+          <a href="{{ url_for('task_detail', task_id=task.id) }}"
+             class="cal-task-chip {{ task.state_css_class }}"
+             title="{{ task.title }} ({{ task.state }})">
+            {{ task.title }}
+          </a>
+          {% endfor %}
+          {% if day.tasks|length > 3 %}
+          <a href="{{ url_for('dashboard', view='day', date=day_iso, group=group_filter, state=state_filter, q=search_query) }}"
+             style="font-size: 0.72rem; color: var(--text-muted);">
+            +{{ day.tasks|length - 3 }} more
+          </a>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+<!-- Grouped Monday.com-style Task Board -->
+<section class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Tasks by Group</h2>
+    {% if group_filter != 'all' or state_filter != 'all' or search_query %}
+    <a href="{{ url_for('dashboard', view=view_mode, date=anchor_iso) }}" class="btn btn-sm">Clear Filters</a>
+    {% endif %}
+  </div>
+
+  {% if grouped_sections %}
+    {% for section in grouped_sections %}
+    <div class="group-section">
+      <div class="group-banner">
+        {% if section.group %}
+          <span class="color-dot" style="background-color: {{ section.group.color }};"></span>
+          <span>{{ section.group.name }}</span>
+          <span class="tag">{{ section.tasks|length }}</span>
+          {% if not section.group.is_default %}
+          <form action="{{ url_for('delete_group', group_id=section.group.id) }}" method="POST" class="inline-form" style="display: inline-flex; align-items: center; gap: 6px; margin-left: 6px;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label style="font-size: 0.76rem; font-weight: 500; color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+              <input type="checkbox" name="delete_tasks" value="1">
+              <span>Delete tasks</span>
+            </label>
+            <button type="submit" class="btn btn-sm" title="Delete custom group">&times;</button>
+          </form>
+          {% endif %}
+        {% else %}
+          <span class="color-dot" style="background-color: #9ba3bc;"></span>
+          <span>Ungrouped</span>
+          <span class="tag">{{ section.tasks|length }}</span>
+        {% endif %}
+      </div>
+
+      {% if section.tasks %}
+      <div class="task-table-wrap">
+        <table class="task-table">
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>State</th>
+              <th>Due Date</th>
+              <th>Repeat</th>
+              <th>Subtasks</th>
+              <th>Links</th>
+              <th>Reminder Email</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for task in section.tasks %}
+            <tr>
+              <td>
+                <a href="{{ url_for('task_detail', task_id=task.id) }}"><strong>{{ task.title }}</strong></a>
+              </td>
+              <td>
+                <form action="{{ url_for('update_task_state', task_id=task.id) }}" method="POST" class="inline-form">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="next" value="{{ request.full_path }}">
+                  <select name="state" class="state-select {{ task.state_css_class }}" onchange="this.form.submit()" aria-label="Change state for {{ task.title }}">
+                    {% for s in TASK_STATES %}
+                    <option value="{{ s }}" {% if task.state == s %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                  </select>
+                </form>
+              </td>
+              <td>{{ task.due_at.strftime('%Y-%m-%d %H:%M') if task.due_at else '—' }}</td>
+              <td><span class="tag">{{ task.repeat_label }}</span></td>
+              <td>
+                {% if task.total_subtasks_count > 0 %}
+                {% set pct = (task.completed_subtasks_count * 100 // task.total_subtasks_count) %}
+                <span class="subtask-bar"><span class="subtask-bar-fill" style="width: {{ pct }}%;"></span></span>
+                <span>{{ task.completed_subtasks_count }}/{{ task.total_subtasks_count }}</span>
+                {% else %}
+                <span style="color: var(--text-muted);">0</span>
+                {% endif %}
+              </td>
+              <td>{{ task.all_links|length }}</td>
+              <td>{{ task.reminder_email or current_user.email }}</td>
+              <td>
+                <a href="{{ url_for('task_detail', task_id=task.id) }}" class="btn btn-sm">Open</a>
+                <a href="{{ url_for('delete_task', task_id=task.id) }}" class="btn btn-sm btn-danger">Delete</a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p style="font-size: 0.85rem; color: var(--text-muted); margin: 4px 0 12px;">No tasks in this group matching the current filter.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <p style="color: var(--text-muted);">No tasks yet. Click <strong>+ Add Task</strong> to create your first task.</p>
+  {% endif %}
+</section>
+
+<!-- Add Task Modal -->
+<div id="taskModal" class="modal-backdrop" aria-hidden="true">
+  <div class="modal-dialog" role="dialog" aria-labelledby="taskModalTitle">
+    <div class="modal-header">
+      <h2 id="taskModalTitle" class="panel-title">Create New Task</h2>
+      <button type="button" class="btn btn-sm" id="closeTaskModalBtn">&times;</button>
+    </div>
+
+    <form action="{{ url_for('create_task') }}" method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label for="new_title">Task Title</label>
+        <input id="new_title" name="title" type="text" class="form-control" maxlength="160" required>
+      </div>
+
+      <div class="form-group">
+        <label for="new_description">Description</label>
+        <textarea id="new_description" name="description" rows="2" class="form-control"></textarea>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="new_group_id">Group</label>
+          <select id="new_group_id" name="group_id" class="form-control">
+            <option value="">Ungrouped</option>
+            {% for grp in groups %}
+            <option value="{{ grp.id }}">{{ grp.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="new_state">Initial State</label>
+          <select id="new_state" name="state" class="form-control">
+            {% for s in TASK_STATES %}
+            <option value="{{ s }}">{{ s }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="new_due_at">Due Date &amp; Time</label>
+          <input id="new_due_at" name="due_at" type="datetime-local" class="form-control">
+        </div>
+        <div class="form-group">
+          <label for="new_reminder_at">Reminder Date &amp; Time</label>
+          <input id="new_reminder_at" name="reminder_at" type="datetime-local" class="form-control">
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="new_repeat_type">Repeat Schedule</label>
+          <select id="new_repeat_type" name="repeat_type" class="form-control">
+            {% for rep in REPEAT_TYPES %}
+            <option value="{{ rep }}">{{ rep|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="reminderEmailSelect">Reminder Target Email</label>
+          <select id="reminderEmailSelect" class="form-control">
+            {% for addr in reminder_emails %}
+            <option value="{{ addr }}">{{ addr }}</option>
+            {% endfor %}
+            <option value="__custom__">Enter another email...</option>
+          </select>
+          <input id="new_reminder_email" name="reminder_email" type="email" value="{{ current_user.email }}" class="form-control hidden" placeholder="recipient@example.com" style="margin-top: 6px;">
+        </div>
+      </div>
+
+      <div id="customRepeatRow" class="form-grid hidden">
+        <div class="form-group">
+          <label for="new_repeat_interval">Repeat Every</label>
+          <input id="new_repeat_interval" name="repeat_interval" type="number" min="1" value="2" class="form-control">
+        </div>
+        <div class="form-group">
+          <label for="new_repeat_unit">Unit</label>
+          <select id="new_repeat_unit" name="repeat_unit" class="form-control">
+            {% for unit in CUSTOM_REPEAT_UNITS %}
+            <option value="{{ unit }}">{{ unit|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="new_link_task_id">Link Existing Task (Optional)</label>
+          <select id="new_link_task_id" name="link_task_id" class="form-control">
+            <option value="">None</option>
+            {% for existing in all_tasks %}
+            <option value="{{ existing.id }}">{{ existing.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="new_link_type">Link Relationship</label>
+          <select id="new_link_type" name="link_type" class="form-control">
+            {% for lt in LINK_TYPES %}
+            <option value="{{ lt }}">{{ lt|replace('_', ' ')|capitalize }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Initial Subtasks (Optional)</label>
+        <div id="subtaskInputs"></div>
+        <button type="button" id="addSubtaskRowBtn" class="btn btn-sm" style="align-self: flex-start;">+ Add Subtask Field</button>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
+        <button type="button" class="btn" id="cancelTaskModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Task</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- New Custom Group Modal -->
+<div id="groupModal" class="modal-backdrop" aria-hidden="true">
+  <div class="modal-dialog" role="dialog" aria-labelledby="groupModalTitle" style="max-width: 420px;">
+    <div class="modal-header">
+      <h2 id="groupModalTitle" class="panel-title">Create Custom Group</h2>
+      <button type="button" class="btn btn-sm" id="closeGroupModalBtn">&times;</button>
+    </div>
+    <form action="{{ url_for('create_group') }}" method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label for="group_name">Group Name</label>
+        <input id="group_name" name="name" type="text" class="form-control" maxlength="60" placeholder="e.g. Fitness, Finance" required>
+      </div>
+      <div class="form-group">
+        <label for="group_color">Accent Color</label>
+        <input id="group_color" name="color" type="color" value="#0073ea" class="form-control" style="height: 40px; padding: 3px;">
+      </div>
+      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button type="button" class="btn" id="cancelGroupModalBtn">Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Group</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  function wireModal(modalId, openBtnId, closeBtnIds) {
+    var modal = document.getElementById(modalId);
+    var openBtn = document.getElementById(openBtnId);
+    if (!modal || !openBtn) return;
+    openBtn.addEventListener("click", function () {
+      modal.classList.add("open");
+      modal.setAttribute("aria-hidden", "false");
+    });
+    closeBtnIds.forEach(function (cid) {
+      var btn = document.getElementById(cid);
+      if (btn) {
+        btn.addEventListener("click", function () {
+          modal.classList.remove("open");
+          modal.setAttribute("aria-hidden", "true");
+        });
+      }
+    });
+    modal.addEventListener("click", function (ev) {
+      if (ev.target === modal) {
+        modal.classList.remove("open");
+        modal.setAttribute("aria-hidden", "true");
+      }
+    });
+  }
+
+  wireModal("taskModal", "openTaskModalBtn", ["closeTaskModalBtn", "cancelTaskModalBtn"]);
+  wireModal("groupModal", "openGroupModalBtn", ["closeGroupModalBtn", "cancelGroupModalBtn"]);
+
+  var repeatSelect = document.getElementById("new_repeat_type");
+  var customRepeatRow = document.getElementById("customRepeatRow");
+  if (repeatSelect && customRepeatRow) {
+    repeatSelect.addEventListener("change", function () {
+      customRepeatRow.classList.toggle("hidden", repeatSelect.value !== "custom");
+    });
+  }
+
+  var emailSelect = document.getElementById("reminderEmailSelect");
+  var emailInput = document.getElementById("new_reminder_email");
+  if (emailSelect && emailInput) {
+    emailSelect.addEventListener("change", function () {
+      if (emailSelect.value === "__custom__") {
+        emailInput.classList.remove("hidden");
+        emailInput.value = "";
+        emailInput.focus();
+      } else {
+        emailInput.classList.add("hidden");
+        emailInput.value = emailSelect.value;
+      }
+    });
+  }
+
+  var subtaskWrap = document.getElementById("subtaskInputs");
+  var addSubtaskBtn = document.getElementById("addSubtaskRowBtn");
+  if (subtaskWrap && addSubtaskBtn) {
+    addSubtaskBtn.addEventListener("click", function () {
+      var row = document.createElement("div");
+      row.style.display = "flex";
+      row.style.gap = "6px";
+      row.style.marginBottom = "6px";
+
+      var input = document.createElement("input");
+      input.type = "text";
+      input.name = "subtask_titles";
+      input.className = "form-control";
+      input.placeholder = "Subtask title...";
+
+      var rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "btn btn-sm";
+      rm.textContent = "×";
+      rm.addEventListener("click", function () { row.remove(); });
+
+      row.appendChild(input);
+      row.appendChild(rm);
+      subtaskWrap.appendChild(row);
+    });
+  }
+})();
+</script>
+{% endblock %}

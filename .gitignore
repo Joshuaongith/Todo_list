@@ -1,0 +1,10 @@
+.env
+instance/
+*.db
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.idea/
+tests/
+pytest.ini
