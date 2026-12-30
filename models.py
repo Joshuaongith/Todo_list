@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Uzochukwu Joshua
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """SQLAlchemy ORM models for the Task Manager application."""
 
 import sqlite3

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Uzochukwu Joshua
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Flask server entrypoint orchestrating routes, models, forms, and helper classes."""
 
 import os

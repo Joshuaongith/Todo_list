@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Uzochukwu Joshua
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """
 Utility Components Module
 Abstracts mathematical, cryptographic, security, database, calendar, and email helpers.

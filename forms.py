@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Uzochukwu Joshua
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """OOP Form classes with Bleach XSS sanitisation and CSRF validation."""
 
 from datetime import datetime

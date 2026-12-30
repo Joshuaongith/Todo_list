@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Uzochukwu Joshua
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 """Administration blueprint for user management, creation, and deletion."""
 
 import os
