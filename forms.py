@@ -6,6 +6,10 @@
 from datetime import datetime
 
 from flask import request
+from flask_wtf import FlaskForm
+from wtforms import PasswordField, StringField, SubmitField
+from wtforms.fields import EmailField
+from wtforms.validators import DataRequired, Email, EqualTo, Length, Regexp
 
 from models import (
     CUSTOM_REPEAT_UNITS,
@@ -14,6 +18,15 @@ from models import (
     TASK_STATES,
 )
 from utility import SecurityManager, to_utc, user_zone
+
+# One rule shared by the server check and the browser's pattern attribute.
+PASSWORD_PATTERN = r"(?=.*[A-Z])(?=.*[\W_]).+"
+PASSWORD_HELP = "Use at least 8 characters, with a capital letter and a symbol."
+
+
+def clean_email(value):
+    """Sanitise an email address and make it lowercase."""
+    return SecurityManager.sanitize_text(value).lower()
 
 
 class BaseForm:
@@ -58,7 +71,7 @@ class BaseForm:
             return None
         for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
             try:
-                return to_utc(datetime.strptime(raw, fmt), user_zone())  # changed
+                return to_utc(datetime.strptime(raw, fmt), user_zone())
             except ValueError:
                 continue
         self.errors.append(
@@ -87,35 +100,50 @@ class CSRFForm(BaseForm):
         return
 
 
-class LoginForm(BaseForm):
-    """User login form with Bleach sanitisation on login identifier."""
+class RegisterForm(FlaskForm):
+    """Registration form with server-side and browser validation."""
 
-    def _validate_fields(self):
-        self.identifier = self.clean_str("identifier")
-        self.password = self.raw_str("password")
-        if not self.identifier:
-            self.errors.append("Username or email is required.")
-        if not self.password:
-            self.errors.append("Password is required.")
+    username = StringField(
+        "Username",
+        validators=[DataRequired(), Length(min=3, max=80)],
+        filters=[SecurityManager.sanitize_text],
+    )
+    email = EmailField(
+        "Email Address",
+        validators=[DataRequired(), Email(), Length(max=255)],
+        filters=[clean_email],
+    )
+    # Passwords are never filtered, so their characters stay unchanged.
+    password = PasswordField(
+        "Password",
+        validators=[
+            DataRequired(),
+            Length(min=8),
+            Regexp(f"^{PASSWORD_PATTERN}$", message=PASSWORD_HELP),
+        ],
+        render_kw={"pattern": PASSWORD_PATTERN, "title": PASSWORD_HELP},
+        description=PASSWORD_HELP,
+    )
+    confirm_password = PasswordField(
+        "Confirm Password",
+        validators=[
+            DataRequired(),
+            EqualTo("password", message="Passwords must match."),
+        ],
+    )
+    submit = SubmitField("Create Account")
 
 
-class RegisterForm(BaseForm):
-    """User registration form."""
+class LoginForm(FlaskForm):
+    """Sign-in form accepting a username or an email address."""
 
-    def _validate_fields(self):
-        self.username = self.clean_str("username")
-        self.email = self.clean_str("email").lower()
-        self.password = self.raw_str("password")
-        self.confirm_password = self.raw_str("confirm_password")
-
-        if not self.username or len(self.username) < 3 or len(self.username) > 80:
-            self.errors.append("Username must be between 3 and 80 characters.")
-        if not SecurityManager.is_valid_email(self.email):
-            self.errors.append("Please enter a valid email address.")
-        if len(self.password) < 6:
-            self.errors.append("Password must be at least 6 characters long.")
-        if self.password != self.confirm_password:
-            self.errors.append("Passwords do not match.")
+    identifier = StringField(
+        "Username or Email",
+        validators=[DataRequired()],
+        filters=[SecurityManager.sanitize_text],
+    )
+    password = PasswordField("Password", validators=[DataRequired()])
+    submit = SubmitField("Sign In")
 
 
 class TaskForm(BaseForm):
@@ -260,8 +288,8 @@ class AdminCreateUserForm(BaseForm):
             self.errors.append("Username must be between 3 and 80 characters.")
         if not SecurityManager.is_valid_email(self.email):
             self.errors.append("Please enter a valid email address.")
-        if len(self.password) < 6:
-            self.errors.append("Password must be at least 6 characters long.")
+        if not SecurityManager.is_valid_password(self.password):
+            self.errors.append(PASSWORD_HELP)
 
 
 class AdminDeleteUserForm(BaseForm):

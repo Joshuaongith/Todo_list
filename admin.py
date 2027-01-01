@@ -18,9 +18,10 @@ from flask_login import current_user, login_required
 from sqlalchemy import func
 
 from extensions import db
-from forms import AdminCreateUserForm, AdminDeleteUserForm
+from forms import AdminCreateUserForm, AdminDeleteUserForm, PASSWORD_HELP, PASSWORD_PATTERN
 from models import Task, User, seed_default_groups
 from utility import SecurityManager
+
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -47,6 +48,8 @@ def seed_default_admin(app):
     if not admin_email or not admin_password:
         return
     if not SecurityManager.is_valid_email(admin_email):
+        return
+    if not SecurityManager.is_valid_password(admin_password):
         return
 
     with app.app_context():
@@ -85,6 +88,8 @@ def dashboard():
         "admin/dashboard.html",
         users=users,
         task_counts=task_counts,
+        password_pattern=PASSWORD_PATTERN,
+        password_help=PASSWORD_HELP,
     )
 
 

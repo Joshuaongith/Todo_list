@@ -15,6 +15,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    session,
     url_for,
 )
 from flask_login import current_user, login_required, login_user, logout_user
@@ -198,26 +199,36 @@ def register():
         return redirect(url_for("dashboard"))
 
     form = RegisterForm()
-    if request.method == "POST":
-        if form.validate():
-            conflict = User.query.filter(
-                (User.email == form.email) | (User.username == form.username)
-            ).first()
-            if conflict:
-                flash("Username or email is already registered.", "error")
-            else:
-                user = User(username=form.username, email=form.email, is_admin=False)
-                user.set_password(form.password)
-                db.session.add(user)
-                db.session.commit()
-                login_user(user)
-                flash("Account created! Welcome to Task Manager.", "success")
-                return redirect(url_for("dashboard"))
-        else:
-            for err in form.errors:
-                flash(err, "error")
+    next_url = request.args.get("next")
 
-    return render_template("register.html")
+    if form.validate_on_submit():
+        existing = User.query.filter(
+            (User.email == form.email.data)
+            | (User.username == form.username.data)
+        ).first()
+
+        if existing and existing.email == form.email.data:
+            # Carry the email across so it isn't typed again.
+            session["prefill_email"] = form.email.data
+            flash("You've already signed up with that email. Log in instead.", "error")
+            return redirect(url_for("login", next=next_url))
+
+        if existing:
+            flash("That username is already taken. Please choose another.", "error")
+        else:
+            user = User(
+                username=form.username.data,
+                email=form.email.data,
+                is_admin=False,
+            )
+            user.set_password(form.password.data)
+            db.session.add(user)
+            db.session.commit()
+            login_user(user)
+            flash("Account created! Welcome to Task Manager.", "success")
+            return _redirect_after_login(user)
+
+    return render_template("register.html", form=form, next_url=next_url)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -227,22 +238,25 @@ def login():
         return redirect(url_for(_home_endpoint_for(current_user)))
 
     form = LoginForm()
-    if request.method == "POST":
-        if form.validate():
-            user = User.query.filter(
-                (User.email == form.identifier.lower())
-                | (User.username == form.identifier)
-            ).first()
-            if user and user.check_password(form.password):
-                login_user(user)
-                flash(f"Welcome back, {user.username}!", "success")
-                return _redirect_after_login(user)
-            flash("Invalid username/email or password.", "error")
-        else:
-            for err in form.errors:
-                flash(err, "error")
+    if request.method == "GET":
+        form.identifier.data = session.pop("prefill_email", "")
 
-    return render_template("login.html")
+    if form.validate_on_submit():
+        identifier = form.identifier.data
+        user = User.query.filter(
+            (User.email == identifier.lower()) | (User.username == identifier)
+        ).first()
+
+        # One message for both failures, so it doesn't reveal which was wrong.
+        if user and user.check_password(form.password.data):
+            login_user(user)
+            flash(f"Welcome back, {user.username}!", "success")
+            return _redirect_after_login(user)
+        flash("Invalid username/email or password.", "error")
+
+    return render_template(
+        "login.html", form=form, next_url=request.args.get("next")
+    )
 
 
 @app.route("/logout", methods=["POST"])

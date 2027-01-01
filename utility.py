@@ -60,7 +60,7 @@ ALLOWED_PROTOCOLS = ["http", "https", "mailto"]
 
 HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
+PASSWORD_POLICY_RE = re.compile(r"^(?=.*[A-Z])(?=.*[\W_]).{8,}$")
 
 def _set_link_rel(attrs, new=False):
     """Ensure links carry safe relationship attributes."""
@@ -194,6 +194,12 @@ class SecurityManager:
             return str(parsed) == value.strip().lower()
         except ValueError:
             return False
+
+    @staticmethod
+    def is_valid_password(raw_password):
+        if not raw_password or not isinstance(raw_password, str):
+            return False
+        return bool(PASSWORD_POLICY_RE.match(raw_password))
 
     @staticmethod
     def sanitize_hex_color(value, default="#0073ea"):
