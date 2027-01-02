@@ -19,6 +19,7 @@ from flask import (
     url_for,
 )
 from flask_login import current_user, login_required, login_user, logout_user
+from flask_migrate import Migrate
 
 from admin import admin_bp, seed_default_admin
 from extensions import db, login_manager
@@ -76,6 +77,7 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
 db.init_app(app)
+migrate = Migrate(app, db)
 
 login_manager.init_app(app)
 login_manager.login_view = "login"
@@ -167,15 +169,20 @@ def inject_globals():
     `current_user` is injected automatically by Flask-Login.
     """
     sidebar_groups = []
+    sidebar_group_counts = {}
     sidebar_state_counts = {s: 0 for s in TASK_STATES}
 
     if current_user.is_authenticated:
         sidebar_groups = _get_accessible_groups(current_user)
         for task in Task.query.filter_by(user_id=current_user.id).all():
+            sidebar_group_counts[task.group_id] = (
+                sidebar_group_counts.get(task.group_id, 0) + 1
+            )
             if task.state in sidebar_state_counts:
                 sidebar_state_counts[task.state] += 1
 
     return {
+        "sidebar_group_counts": sidebar_group_counts,
         "csrf_token": SecurityManager.generate_csrf_token,
         "TASK_STATES": TASK_STATES,
         "STATE_CSS_CLASSES": STATE_CSS_CLASSES,

@@ -54,7 +54,7 @@ document.cookie = "tz=" + Intl.DateTimeFormat().resolvedOptions().timeZone +
            class="nav-item {% if group_filter is defined and group_filter == grp.id|string %}active{% endif %}">
           <span class="nav-icon"><span class="color-dot" style="background-color: {{ grp.color }};"></span></span>
           <span class="nav-label">{{ grp.name }}</span>
-          <span class="nav-count">{{ grp.tasks|length }}</span>
+          <span class="nav-count">{{ sidebar_group_counts.get(grp.id, 0) }}</span>
         </a>
         {% endfor %}
       </div>
