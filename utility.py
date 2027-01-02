@@ -170,6 +170,9 @@ class SecurityManager:
             protocols=[],
             strip=True,
         )
+        # Jinja escapes on output, so store these characters unescaped.
+        for entity, char in (("&lt;", "<"), ("&gt;", ">"), ("&amp;", "&")):
+            cleaned = cleaned.replace(entity, char)
         return cleaned.strip()
 
     @staticmethod
@@ -417,6 +420,35 @@ class CalendarBuilder:
         }
 
 
+def advance_repeat(task):
+    """Move a completed repeating task to its next occurrence."""
+
+    def next_occurrence(utc_dt):
+        hourly = task.repeat_type == "hourly" or (
+            task.repeat_type == "custom" and task.repeat_unit == "hours"
+        )
+        # Calendar repeats follow local time; hourly repeats stay in UTC.
+        tz = timezone.utc if hourly else user_zone()
+        moved = CalendarBuilder.advance_due_date(
+            to_local(utc_dt, tz),
+            task.repeat_type,
+            task.repeat_interval,
+            task.repeat_unit,
+        )
+        return to_utc(moved, tz)
+
+    if task.due_at:
+        next_due = next_occurrence(task.due_at)
+        # Keep the same gap between the reminder and the due time.
+        if task.reminder_at:
+            task.reminder_at += next_due - task.due_at
+        task.due_at = next_due
+    elif task.reminder_at:
+        task.reminder_at = next_occurrence(task.reminder_at)
+    task.state = "Not Started"
+    task.reminder_sent = False
+
+
 class EmailNotifier:
     """Sends due-date reminder emails via SMTP and optionally runs a background check."""
 
@@ -466,12 +498,8 @@ class EmailNotifier:
         )
 
         if not smtp_host:
-            logger.info(
-                "SMTP_HOST not configured; logged reminder for %s (%s)",
-                recipient_email,
-                safe_title,
-            )
-            return True, f"Reminder queued for {recipient_email}."
+            logger.warning("SMTP_HOST not configured; reminder not sent (%s)", safe_title)
+            return False, "Email isn't set up on the server, so nothing was sent."
 
         try:
             with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
@@ -505,6 +533,7 @@ class EmailNotifier:
                             Task.reminder_at.isnot(None),
                             Task.reminder_at <= now,
                             Task.reminder_sent.is_(False),
+                            Task.state != "Complete",
                         ).all()
                         for task in due_tasks:
                             target = task.reminder_email or task.owner.email

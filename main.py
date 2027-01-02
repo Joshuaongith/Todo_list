@@ -4,7 +4,7 @@
 """Flask server entrypoint orchestrating routes, models, forms, and helper classes."""
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime
 from zoneinfo import available_timezones
 
 from dotenv import load_dotenv
@@ -54,9 +54,9 @@ from utility import (
     DatabaseResilience,
     EmailNotifier,
     SecurityManager,
+    advance_repeat,
     is_safe_url,
     to_local,
-    to_utc,
     today_in,
     user_zone,
 )
@@ -501,6 +501,10 @@ def update_task(task_id):
     task.repeat_interval = form.repeat_interval
     task.repeat_unit = form.repeat_unit
 
+    # Completing a repeating task from the edit form rolls it forward too.
+    if task.state == "Complete" and task.repeat_type != "none":
+        advance_repeat(task)
+
     db.session.commit()
     flash("Task updated.", "success")
     return redirect(url_for("task_detail", task_id=task.id))
@@ -524,32 +528,8 @@ def update_task_state(task_id):
             flash(err, "error")
         return redirect(redirect_target)
 
-    def next_occurrence(utc_dt):
-        """Advance a UTC datetime by one repeat interval."""
-        hourly = task.repeat_type == "hourly" or (
-            task.repeat_type == "custom" and task.repeat_unit == "hours"
-        )
-        # Calendar repeats follow local time; hourly repeats stay in UTC.
-        tz = timezone.utc if hourly else user_zone()
-        moved = CalendarBuilder.advance_due_date(
-            to_local(utc_dt, tz),
-            task.repeat_type,
-            task.repeat_interval,
-            task.repeat_unit,
-        )
-        return to_utc(moved, tz)
-
     if form.state == "Complete" and task.repeat_type != "none":
-        if task.due_at:
-            next_due = next_occurrence(task.due_at)
-            # Keep the same gap between the reminder and the due time.
-            if task.reminder_at:
-                task.reminder_at += next_due - task.due_at
-            task.due_at = next_due
-        elif task.reminder_at:
-            task.reminder_at = next_occurrence(task.reminder_at)
-        task.state = "Not Started"
-        task.reminder_sent = False
+        advance_repeat(task)
         db.session.commit()
         flash(
             f"Completed '{task.title}' — repeating schedule advanced to next occurrence.",
@@ -830,6 +810,33 @@ def delete_group(group_id):
             "info",
         )
     return redirect(url_for("dashboard"))
+
+
+@app.route("/account", methods=["GET"])
+@login_required
+def account():
+    """Show the current user's account settings."""
+    return render_template("account.html")
+
+
+@app.route("/account/clear-tasks", methods=["POST"])
+@login_required
+def clear_tasks():
+    """Delete all of the current user's tasks after a password check."""
+    form = CSRFForm()
+    if not form.validate():
+        flash("Invalid security token.", "error")
+        return redirect(url_for("account"))
+    if not current_user.check_password(form.raw_str("password")):
+        flash("Incorrect password. No tasks were deleted.", "error")
+        return redirect(url_for("account"))
+
+    tasks = Task.query.filter_by(user_id=current_user.id).all()
+    for task in tasks:
+        db.session.delete(task)
+    db.session.commit()
+    flash(f"{len(tasks)} task(s) deleted.", "info")
+    return redirect(url_for("account"))
 
 
 @app.route("/account/delete", methods=["GET", "POST"])

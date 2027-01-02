@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}My Account — Task Manager{% endblock %}
+
+{% block content %}
+<div class="topbar">
+  <div>
+    <h1 class="page-title">My Account</h1>
+    <p class="page-subtitle">{{ current_user.username }} &middot; {{ current_user.email }}</p>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-header"><h2 class="panel-title">Password</h2></div>
+  <button type="button" class="btn" disabled style="opacity: 0.5; cursor: not-allowed;">Reset Password</button>
+  <small style="color: var(--text-muted); margin-left: 8px;">Coming soon</small>
+</section>
+
+<section class="panel">
+  <div class="panel-header"><h2 class="panel-title">Two-Step Verification</h2></div>
+  <div class="form-group" style="max-width: 280px;">
+    <label for="two_factor_method">Method</label>
+    <select id="two_factor_method" class="form-control">
+      <option value="authenticator">Authenticator app</option>
+      <option value="email">Email one-time code</option>
+    </select>
+  </div>
+  <button type="button" class="btn btn-primary" disabled style="opacity: 0.5; cursor: not-allowed;">Enable 2FA</button>
+  <small style="color: var(--text-muted); margin-left: 8px;">Coming soon</small>
+</section>
+
+<section class="panel">
+  <div class="panel-header"><h2 class="panel-title">Clear All Tasks</h2></div>
+  <p>Permanently deletes all your tasks, subtasks and task links. Your groups are kept.</p>
+  <form action="{{ url_for('clear_tasks') }}" method="POST" style="max-width: 320px;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group">
+      <label for="clear_password">Enter your password to confirm</label>
+      <input id="clear_password" name="password" type="password" class="form-control" required>
+    </div>
+    <button type="submit" class="btn btn-danger">Clear All Tasks</button>
+  </form>
+</section>
+
+{% if not current_user.is_admin %}
+<section class="panel">
+  <div class="panel-header"><h2 class="panel-title">Delete Account</h2></div>
+  <p>Removes your account and everything in it.</p>
+  <a href="{{ url_for('delete_account') }}" class="btn btn-danger">Delete Account</a>
+</section>
+{% endif %}
+
+<section class="panel">
+  <form action="{{ url_for('logout') }}" method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn">Log Out</button>
+  </form>
+</section>
+{% endblock %}
