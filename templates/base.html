@@ -79,16 +79,13 @@ document.cookie = "tz=" + Intl.DateTimeFormat().resolvedOptions().timeZone +
 
     <div class="sidebar-footer">
       <div class="sidebar-user-meta" title="{{ current_user.email }}">
-        <strong>{{ current_user.username }}</strong><br>
         <span>{{ current_user.email }}</span>
       </div>
       <div class="sidebar-footer-actions">
-        {% if not current_user.is_admin %}
-        <a href="{{ url_for('delete_account') }}" class="btn btn-ghost btn-sm" title="Delete Account">
-          <span class="nav-icon">&#9888;</span>
-          <span class="nav-label">Delete Account</span>
+        <a href="{{ url_for('account') }}" class="btn btn-ghost btn-sm" title="My Account">
+          <span class="nav-icon">&#9787;</span>
+          <span class="nav-label">{{ current_user.username }}</span>
         </a>
-        {% endif %}
         <form action="{{ url_for('logout') }}" method="POST">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="btn btn-ghost btn-sm" style="width: 100%;" title="Log Out">
